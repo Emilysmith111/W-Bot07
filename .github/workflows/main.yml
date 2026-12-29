@@ -1,0 +1,198 @@
+name: W-Bot07 WhatsApp Agent
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+  schedule:
+    - cron: '0 */5 * * *'
+
+concurrency:
+  group: whatsapp-w-bot07
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+
+  whatsapp-bot:
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 345
+
+    steps:
+
+      # =====================================
+      # CHECKOUT MAIN REPOSITORY
+      # =====================================
+
+      - name: Checkout repository
+
+        uses: actions/checkout@v4
+
+      # =====================================
+      # WAIT FOR STARTUP
+      # =====================================
+
+      - name: Initial Wait
+
+        run: sleep 25
+
+      # =====================================
+      # INSTALL NODE
+      # =====================================
+
+      - name: Setup Node.js
+
+        uses: actions/setup-node@v4
+
+        with:
+          node-version: 20
+
+      # =====================================
+      # RESTORE WHATSAPP SESSION
+      # =====================================
+
+      - name: Restore WhatsApp Session
+
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+        run: |
+
+          if git clone \
+            --single-branch \
+            --branch session \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            session_bot; then
+
+            echo "Previous session restored."
+
+          else
+
+            echo "No previous session found."
+
+            mkdir -p session_bot
+
+          fi
+
+      # =====================================
+      # INSTALL DEPENDENCIES
+      # =====================================
+
+      - name: Install Dependencies
+
+        run: npm install
+
+      # =====================================
+      # SESSION BACKUP LOOP
+      # =====================================
+
+      - name: Start Session Backup Loop
+
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+        run: |
+
+          (
+
+            while true; do
+
+              sleep 240
+
+              if [ -f session_bot/creds.json ]; then
+
+                cd session_bot
+
+                git config user.name "W-Bot07"
+
+                git config user.email "bot@github-actions.local"
+
+                git add -A
+
+                if ! git diff --cached --quiet; then
+
+                  git commit -m "Update WhatsApp session"
+
+                fi
+
+                git branch -M session
+
+                git remote set-url origin \
+                  "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+                  2>/dev/null || \
+                git remote add origin \
+                  "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+                git push --force origin session
+
+                cd ..
+
+              fi
+
+            done
+
+          ) &
+
+          echo $! > /tmp/session-backup.pid
+
+      # =====================================
+      # RUN WHATSAPP BOT
+      # =====================================
+
+      - name: Run W-Bot07
+
+        timeout-minutes: 335
+
+        run: node index.js
+
+      # =====================================
+      # FINAL SESSION SAVE
+      # =====================================
+
+      - name: Save WhatsApp Session
+
+        if: always()
+
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+        run: |
+
+          if [ -f session_bot/creds.json ]; then
+
+            cd session_bot
+
+            git config user.name "W-Bot07"
+
+            git config user.email "bot@github-actions.local"
+
+            git add -A
+
+            if ! git diff --cached --quiet; then
+
+              git commit -m "Final WhatsApp session backup"
+
+            fi
+
+            git branch -M session
+
+            git remote set-url origin \
+              "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+              2>/dev/null || \
+            git remote add origin \
+              "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+            git push --force origin session
+
+          else
+
+            echo "No WhatsApp credentials found."
+
+          fi
